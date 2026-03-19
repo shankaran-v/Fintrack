@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>FinTrack — Live Terminal</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg:       #0d0f14;
+  --panel:    #111318;
+  --card:     #161b24;
+  --border:   #1e2636;
+  --border2:  #2a3448;
+  --green:    #00e5a0;
+  --green2:   #00c98a;
+  --red:      #ff4d6d;
+  --yellow:   #ffd166;
+  --blue:     #6c9eff;
+  --cyan:     #5de0e6;
+  --muted:    #4a5568;
+  --text:     #e2e8f0;
+  --dim:      #8896a8;
+  --font:     'JetBrains Mono', monospace;
+  --head:     'Syne', sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font);overflow:hidden;}
+
+/* ── LAYOUT ── */
+.shell{display:grid;grid-template-columns:300px 1fr;grid-template-rows:56px 1fr;height:100vh;}
+
+/* ── TOPBAR ── */
+.topbar{
+  grid-column:1/-1;
+  background:var(--panel);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 1.5rem;gap:1rem;
+  z-index:10;
+}
+.logo{font-family:var(--head);font-size:1.2rem;font-weight:800;color:var(--green);letter-spacing:-0.5px;}
+.logo span{color:var(--muted);font-weight:700;}
+.topbar-center{display:flex;align-items:center;gap:.75rem;}
+.status-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);transition:background .3s,box-shadow .3s;}
+.status-dot.live{background:var(--green);box-shadow:0 0 8px var(--green);}
+.status-dot.dead{background:var(--red);}
+#status-text{font-size:.72rem;color:var(--dim);letter-spacing:.04em;}
+.topbar-right{display:flex;gap:.6rem;}
+.tbtn{
+  background:transparent;border:1px solid var(--border2);border-radius:7px;
+  color:var(--dim);font-family:var(--font);font-size:.72rem;
+  padding:.35rem .85rem;cursor:pointer;transition:all .18s;
+  display:flex;align-items:center;gap:.4rem;
+}
+.tbtn:hover{border-color:var(--green);color:var(--green);}
+.tbtn.danger:hover{border-color:var(--red);color:var(--red);}
+.tbtn.start-btn{background:rgba(0,229,160,.08);border-color:rgba(0,229,160,.3);color:var(--green);}
+.tbtn.start-btn:hover{background:rgba(0,229,160,.18);box-shadow:0 0 16px rgba(0,229,160,.12);}
+
+/* ── SIDEBAR ── */
+.sidebar{
+  background:var(--panel);
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;
+  padding:1rem;overflow-y:auto;
+}
+.sidebar-section{margin-bottom:1.4rem;}
+.sidebar-label{
+  font-size:.62rem;text-transform:uppercase;letter-spacing:.1em;
+  color:var(--muted);margin-bottom:.6rem;padding-left:.2rem;
+}
+/* Quick-send buttons */
+.qbtn{
+  width:100%;text-align:left;
+  background:var(--card);border:1px solid var(--border);border-radius:8px;
+  color:var(--dim);font-family:var(--font);font-size:.75rem;
+  padding:.55rem .8rem;cursor:pointer;transition:all .18s;
+  margin-bottom:.35rem;display:flex;align-items:center;gap:.6rem;
+}
+.qbtn:hover{border-color:var(--green);color:var(--text);background:rgba(0,229,160,.04);}
+.qbtn.active{border-color:var(--green);color:var(--green);background:rgba(0,229,160,.06);}
+.qbtn-icon{font-size:.85rem;width:18px;flex-shrink:0;}
+/* Input helper */
+.helper-title{font-size:.72rem;color:var(--dim);margin-bottom:.5rem;}
+.helper-pills{display:flex;flex-wrap:wrap;gap:.35rem;}
+.pill{
+  background:var(--card);border:1px solid var(--border);border-radius:20px;
+  color:var(--dim);font-size:.68rem;font-family:var(--font);
+  padding:.2rem .6rem;cursor:pointer;transition:all .15s;
+}
+.pill:hover{border-color:var(--blue);color:var(--blue);}
+/* Context hint */
+.ctx-box{
+  background:rgba(108,158,255,.05);border:1px solid rgba(108,158,255,.12);
+  border-radius:8px;padding:.7rem;
+}
+.ctx-title{font-size:.68rem;color:var(--blue);margin-bottom:.4rem;letter-spacing:.04em;}
+.ctx-line{font-size:.7rem;color:var(--dim);line-height:1.6;}
+
+/* ── TERMINAL PANEL ── */
+.terminal-panel{
+  display:flex;flex-direction:column;
+  background:var(--bg);overflow:hidden;
+}
+.term-header{
+  padding:.6rem 1.2rem;
+  border-bottom:1px solid var(--border);
+  background:var(--panel);
+  display:flex;align-items:center;gap:.7rem;
+  flex-shrink:0;
+}
+.term-dots{display:flex;gap:.4rem;}
+.term-dot{width:11px;height:11px;border-radius:50%;}
+.term-dot.r{background:#ff5f57;}
+.term-dot.y{background:#ffbd2e;}
+.term-dot.g{background:#28c840;}
+.term-title{font-size:.72rem;color:var(--muted);letter-spacing:.04em;flex:1;text-align:center;}
+
+/* Output area */
+#output{
+  flex:1;overflow-y:auto;
+  padding:1rem 1.4rem;
+  font-size:.82rem;line-height:1.75;
+  letter-spacing:.01em;
+  white-space:pre-wrap;word-break:break-word;
+}
+#output::-webkit-scrollbar{width:5px;}
+#output::-webkit-scrollbar-track{background:transparent;}
+#output::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px;}
+
+/* colored output spans */
+.o-green{color:var(--green);}
+.o-red{color:var(--red);}
+.o-yellow{color:var(--yellow);}
+.o-cyan{color:var(--cyan);}
+.o-blue{color:var(--blue);}
+.o-bold{font-weight:600;color:var(--text);}
+.o-dim{color:var(--muted);}
+.o-echo{color:var(--blue);opacity:.7;}   /* echoed user input */
+.o-prompt{color:var(--green);font-weight:600;}
+
+/* welcome block */
+.welcome{
+  padding:1.5rem;margin:.5rem 0 1rem;
+  border:1px solid var(--border);border-radius:10px;
+  background:rgba(0,229,160,.02);
+}
+.welcome-title{font-family:var(--head);font-size:1rem;font-weight:800;color:var(--green);margin-bottom:.4rem;}
+.welcome-line{font-size:.75rem;color:var(--dim);line-height:1.8;}
+
+/* input bar */
+.input-bar{
+  border-top:1px solid var(--border);
+  background:var(--panel);
+  padding:.75rem 1.2rem;
+  display:flex;align-items:center;gap:.8rem;
+  flex-shrink:0;
+}
+.input-prompt{color:var(--green);font-size:.88rem;font-weight:600;flex-shrink:0;}
+#cmd-input{
+  flex:1;background:transparent;border:none;outline:none;
+  color:var(--text);font-family:var(--font);font-size:.84rem;
+  caret-color:var(--green);
+}
+#cmd-input::placeholder{color:var(--muted);}
+#cmd-input:disabled{opacity:.4;}
+.send-btn{
+  background:rgba(0,229,160,.1);border:1px solid rgba(0,229,160,.25);
+  border-radius:7px;color:var(--green);font-family:var(--font);
+  font-size:.75rem;padding:.4rem .9rem;cursor:pointer;
+  transition:all .18s;flex-shrink:0;
+}
+.send-btn:hover{background:rgba(0,229,160,.22);box-shadow:0 0 14px rgba(0,229,160,.1);}
+.send-btn:disabled{opacity:.3;cursor:not-allowed;}
+
+/* spinner */
+.spin{
+  display:inline-block;width:10px;height:10px;
+  border:1.5px solid var(--border2);border-top-color:var(--green);
+  border-radius:50%;animation:spin .7s linear infinite;margin-left:.4rem;
+  vertical-align:middle;
+}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+/* history hint */
+.hist-hint{font-size:.65rem;color:var(--muted);margin-top:.2rem;padding:0 1.2rem .4rem;}
+
+/* scan-line effect */
+.terminal-panel::after{
+  content:'';pointer-events:none;position:absolute;
+  inset:0;background:repeating-linear-gradient(
+    0deg,transparent,transparent 2px,rgba(0,0,0,.03) 2px,rgba(0,0,0,.03) 4px
+  );z-index:0;
+}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="logo">Fin<span>Track</span></div>
+    <div class="topbar-center">
+      <div class="status-dot" id="dot"></div>
+      <span id="status-text">Not started</span>
+    </div>
+    <div class="topbar-right">
+      <button class="tbtn start-btn" onclick="startProcess()">▶ Start Program</button>
+      <button class="tbtn danger" onclick="resetProcess()">↺ Reset</button>
+    </div>
+  </header>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-label">Quick Actions</div>
+      <button class="qbtn" onclick="quickSend('1')"><span class="qbtn-icon">➕</span>Add Transaction</button>
+      <button class="qbtn" onclick="quickSend('2')"><span class="qbtn-icon">📋</span>View All</button>
+      <button class="qbtn" onclick="quickSend('3')"><span class="qbtn-icon">🔍</span>Search</button>
+      <button class="qbtn" onclick="quickSend('4')"><span class="qbtn-icon">🗑️</span>Delete</button>
+      <button class="qbtn" onclick="quickSend('5')"><span class="qbtn-icon">🎯</span>Set Budget</button>
+      <button class="qbtn" onclick="quickSend('6')"><span class="qbtn-icon">📊</span>View Budgets</button>
+      <button class="qbtn" onclick="quickSend('7')"><span class="qbtn-icon">📅</span>Monthly Report</button>
+      <button class="qbtn" onclick="quickSend('8')"><span class="qbtn-icon">🥧</span>Category Report</button>
+      <button class="qbtn" onclick="quickSend('9')"><span class="qbtn-icon">📆</span>Yearly Summary</button>
+      <button class="qbtn" onclick="quickSend('10')"><span class="qbtn-icon">📈</span>Spending Trend</button>
+      <button class="qbtn" onclick="quickSend('0')" style="border-color:rgba(255,77,109,.2);color:var(--red);"><span class="qbtn-icon">🚪</span>Exit</button>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Common Inputs</div>
+      <div class="helper-pills" id="pills">
+        <!-- populated by JS based on context -->
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Context Hint</div>
+      <div class="ctx-box">
+        <div class="ctx-title">WHAT TO TYPE</div>
+        <div class="ctx-line" id="ctx-hint">Start the program first using the<br/><b style="color:var(--green)">▶ Start Program</b> button above.</div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Categories</div>
+      <div class="helper-pills">
+        <span class="pill" onclick="fillInput('1')">1·Food</span>
+        <span class="pill" onclick="fillInput('2')">2·Transport</span>
+        <span class="pill" onclick="fillInput('3')">3·Health</span>
+        <span class="pill" onclick="fillInput('4')">4·Entertain</span>
+        <span class="pill" onclick="fillInput('5')">5·Shopping</span>
+        <span class="pill" onclick="fillInput('6')">6·Education</span>
+        <span class="pill" onclick="fillInput('7')">7·Utilities</span>
+        <span class="pill" onclick="fillInput('8')">8·Other</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- TERMINAL -->
+  <section class="terminal-panel" style="position:relative;">
+    <div class="term-header">
+      <div class="term-dots">
+        <div class="term-dot r"></div>
+        <div class="term-dot y"></div>
+        <div class="term-dot g"></div>
+      </div>
+      <div class="term-title">finance_tracker — interactive terminal</div>
+    </div>
+
+    <div id="output">
+      <div class="welcome">
+        <div class="welcome-title">💰 FinTrack Interactive Terminal</div>
+        <div class="welcome-line">
+          This terminal runs your <b style="color:var(--text)">C program</b> live.<br/>
+          Click <b style="color:var(--green)">▶ Start Program</b> to launch it.<br/>
+          Use the <b style="color:var(--text)">Quick Actions</b> on the left or type inputs directly below.<br/>
+          The program will respond exactly as it does in your terminal.
+        </div>
+      </div>
+    </div>
+
+    <div class="input-bar">
+      <span class="input-prompt">❯</span>
+      <input id="cmd-input" type="text" placeholder="Type input and press Enter…" disabled
+             onkeydown="handleKey(event)" autocomplete="off" spellcheck="false"/>
+      <button class="send-btn" id="send-btn" onclick="sendInput()" disabled>Send ↵</button>
+    </div>
+    <div class="hist-hint">↑↓ history &nbsp;·&nbsp; Enter to send &nbsp;·&nbsp; Quick actions on left</div>
+  </section>
+
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────
+let running   = false;
+let busy      = false;
+let history   = [];
+let histIdx   = -1;
+
+// ── Helpers ────────────────────────────────────────
+function setStatus(state) {
+  const dot  = document.getElementById('dot');
+  const text = document.getElementById('status-text');
+  dot.className = 'status-dot ' + (state === 'live' ? 'live' : state === 'dead' ? 'dead' : '');
+  text.textContent = state === 'live' ? 'Running' : state === 'dead' ? 'Stopped' : 'Not started';
+  running = (state === 'live');
+  document.getElementById('cmd-input').disabled = !running;
+  document.getElementById('send-btn').disabled  = !running;
+}
+
+function colorize(raw) {
+  // Convert ANSI-stripped text to colored HTML using keyword patterns
+  let html = escHtml(raw);
+
+  // Line-level coloring
+  html = html.split('\n').map(line => {
+    const t = line.trim();
+    // Banner lines
+    if (/^[═╔╠╣╚╗╝║─=\-]{4,}/.test(t)) return `<span class="o-dim">${line}</span>`;
+    // Success / green markers
+    if (/✔|✓|Access granted|added successfully|saved|updated|created|deleted|Budget set/.test(t))
+      return `<span class="o-green">${line}</span>`;
+    // Alerts / red
+    if (/🚨|ALERT|EXCEEDED|Wrong PIN|Invalid|⚠/.test(t))
+      return `<span class="o-red">${line}</span>`;
+    // Warnings
+    if (/WARNING|Confirm|Too many/.test(t))
+      return `<span class="o-yellow">${line}</span>`;
+    // Table header lines
+    if (/^  ID\s+Date|^  ─/.test(line))
+      return `<span class="o-cyan">${line}</span>`;
+    // INCOME rows
+    if (/INCOME/.test(t))
+      return line.replace('INCOME', '<span class="o-green">INCOME</span>');
+    // EXPENSE rows
+    if (/EXPENSE/.test(t))
+      return line.replace('EXPENSE', '<span class="o-red">EXPENSE</span>');
+    // Menu numbers
+    if (/^\s+[0-9]+\.\s/.test(line))
+      return line.replace(/(\d+\.)/, '<span class="o-blue">$1</span>');
+    // Prompts / questions
+    if (/:\s*$/.test(t) || /\[.*\]/.test(t))
+      return `<span class="o-bold">${line}</span>`;
+    // Total / summary lines
+    if (/Total|Balance|Savings|Rate/.test(t))
+      return `<span class="o-cyan">${line}</span>`;
+    return line;
+  }).join('\n');
+
+  return html;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function appendOutput(text, cls='') {
+  const out = document.getElementById('output');
+  if (!text) return;
+  const pre = document.createElement('div');
+  pre.style.whiteSpace = 'pre-wrap';
+  if (cls) {
+    pre.innerHTML = `<span class="${cls}">${escHtml(text)}</span>`;
+  } else {
+    pre.innerHTML = colorize(text);
+  }
+  out.appendChild(pre);
+  out.scrollTop = out.scrollHeight;
+}
+
+function appendEcho(text) {
+  const out = document.getElementById('output');
+  const el = document.createElement('div');
+  el.innerHTML = `<span class="o-echo">❯ ${escHtml(text)}</span>`;
+  out.appendChild(el);
+  out.scrollTop = out.scrollHeight;
+}
+
+function setBusy(b) {
+  busy = b;
+  const inp = document.getElementById('cmd-input');
+  const btn = document.getElementById('send-btn');
+  if (b) {
+    inp.placeholder = 'Waiting for program…';
+    btn.innerHTML = '<span class="spin"></span>';
+  } else {
+    inp.placeholder = 'Type input and press Enter…';
+    btn.innerHTML = 'Send ↵';
+    inp.focus();
+  }
+}
+
+// context-aware hint update
+function updateHint(output) {
+  const hint = document.getElementById('ctx-hint');
+  const pills = document.getElementById('pills');
+  const o = output.toLowerCase();
+
+  let hintText = '', pillData = [];
+
+  if (o.includes('create a 4-digit pin') || o.includes('confirm your pin')) {
+    hintText = 'Enter a <b style="color:var(--green)">4-digit PIN</b> (e.g. 1234). You\'ll confirm it twice.';
+    pillData = ['1234','0000','9999'];
+  } else if (o.includes('enter pin')) {
+    hintText = 'Enter your <b style="color:var(--green)">4-digit PIN</b> to login.';
+    pillData = ['1234'];
+  } else if (o.includes('main menu') || o.includes('enter choice')) {
+    hintText = 'Type a <b style="color:var(--green)">menu number</b> (0–10) or use Quick Actions →';
+    pillData = ['1','2','3','7','8','9','0'];
+  } else if (o.includes('transaction type') || o.includes('choose [1-2]')) {
+    hintText = '<b style="color:var(--green)">1</b> = Income &nbsp; <b style="color:var(--red)">2</b> = Expense';
+    pillData = ['1','2'];
+  } else if (o.includes('amount')) {
+    hintText = 'Enter the <b style="color:var(--green)">amount in ₹</b> (numbers only, e.g. 5000)';
+    pillData = ['500','1000','2500','5000','10000','50000'];
+  } else if (o.includes('description')) {
+    hintText = 'Enter a short <b style="color:var(--text)">description</b> for this transaction.';
+    pillData = ['Salary','Groceries','Petrol','Rent','Netflix','Doctor'];
+  } else if (o.includes('categor')) {
+    hintText = 'Choose a <b style="color:var(--blue)">category number</b> [1–8] from the list.';
+    pillData = ['1','2','3','4','5','6','7','8'];
+  } else if (o.includes("today's date") || o.includes('[y/n]')) {
+    hintText = 'Press <b style="color:var(--green)">y</b> for today\'s date, or <b style="color:var(--text)">n</b> to enter manually.';
+    pillData = ['y','n'];
+  } else if (o.includes('dd-mm-yyyy') || o.includes('enter date')) {
+    hintText = 'Enter date in <b style="color:var(--yellow)">DD-MM-YYYY</b> format.';
+    pillData = ['01-01-2025','15-03-2025','01-06-2025'];
+  } else if (o.includes('month [1-12]')) {
+    hintText = 'Enter a <b style="color:var(--green)">month number</b> [1–12].';
+    pillData = ['1','2','3','4','5','6','7','8','9','10','11','12'];
+  } else if (o.includes('year')) {
+    hintText = 'Enter a <b style="color:var(--green)">year</b> e.g. 2025.';
+    pillData = ['2024','2025','2026'];
+  } else if (o.includes('search by')) {
+    hintText = 'Choose search type: <b>1</b>=keyword <b>2</b>=category <b>3</b>=month <b>4</b>=amount range';
+    pillData = ['1','2','3','4'];
+  } else if (o.includes('keyword')) {
+    hintText = 'Type any <b style="color:var(--text)">keyword</b> from a description to search.';
+    pillData = ['food','salary','rent','uber'];
+  } else if (o.includes('enter id to delete')) {
+    hintText = 'Enter the <b style="color:var(--red)">ID number</b> of the transaction to delete, or <b>0</b> to cancel.';
+    pillData = ['0','1','2','3'];
+  } else if (o.includes('press enter to continue')) {
+    hintText = 'Press <b style="color:var(--green)">Enter</b> to go back to the menu.';
+    pillData = [''];
+  } else if (o.includes('budget limit')) {
+    hintText = 'Enter the <b style="color:var(--yellow)">budget limit</b> in ₹ for this category.';
+    pillData = ['1000','3000','5000','10000'];
+  }
+
+  if (hintText) hint.innerHTML = hintText;
+
+  pills.innerHTML = pillData.map(p =>
+    `<span class="pill" onclick="quickSend('${p}')">${p === '' ? '↵ Enter' : p}</span>`
+  ).join('');
+}
+
+// ── API calls ──────────────────────────────────────
+async function startProcess() {
+  const out = document.getElementById('output');
+  out.innerHTML = '';
+  setStatus('starting');
+  setBusy(true);
+  try {
+    const res = await fetch('/api/start', { method: 'POST' });
+    const data = await res.json();
+    setStatus('live');
+    appendOutput(data.output);
+    updateHint(data.output);
+  } catch(e) {
+    appendOutput('Error starting program: ' + e, 'o-red');
+    setStatus('dead');
+  }
+  setBusy(false);
+}
+
+async function sendInput() {
+  if (!running || busy) return;
+  const inp = document.getElementById('cmd-input');
+  const val = inp.value;
+  inp.value = '';
+  histIdx = -1;
+
+  if (val !== '') { history.unshift(val); if(history.length>50) history.pop(); }
+
+  appendEcho(val);
+  setBusy(true);
+
+  try {
+    const res = await fetch('/api/send', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ input: val })
+    });
+    const data = await res.json();
+    appendOutput(data.output);
+    updateHint(data.output);
+    if (!data.alive) {
+      setStatus('dead');
+      appendOutput('\n[ Program exited. Click ▶ Start Program to restart. ]', 'o-dim');
+    }
+  } catch(e) {
+    appendOutput('Connection error: ' + e, 'o-red');
+  }
+  setBusy(false);
+}
+
+async function resetProcess() {
+  if (!confirm('Reset the program and wipe all data?')) return;
+  await fetch('/api/reset', { method:'POST' });
+  setStatus('');
+  const out = document.getElementById('output');
+  out.innerHTML = '';
+  appendOutput('Data reset. Click ▶ Start Program to begin fresh.\n', 'o-dim');
+  document.getElementById('ctx-hint').innerHTML = 'Start the program using<br/><b style="color:var(--green)">▶ Start Program</b>.';
+  document.getElementById('pills').innerHTML = '';
+}
+
+function quickSend(v) {
+  if (!running) return;
+  document.getElementById('cmd-input').value = v;
+  sendInput();
+}
+
+function fillInput(v) {
+  document.getElementById('cmd-input').value = v;
+  document.getElementById('cmd-input').focus();
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter') { e.preventDefault(); sendInput(); }
+  if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (histIdx < history.length-1) { histIdx++; document.getElementById('cmd-input').value = history[histIdx]; }
+  }
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (histIdx > 0) { histIdx--; document.getElementById('cmd-input').value = history[histIdx]; }
+    else { histIdx=-1; document.getElementById('cmd-input').value=''; }
+  }
+}
+</script>
+</body>
+</html>
